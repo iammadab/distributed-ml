@@ -19,8 +19,8 @@ def collect_memory_profile(
     output_dir: Path,
     device: torch.device,
     profiled_steps: int = 1,
-    trace_name: str = "gpt_memory.json",
-    memory_timeline_name: str = "gpt_memory_timeline.json",
+    trace_name: str = "memory.json",
+    memory_timeline_name: str = "memory_timeline.json",
 ) -> ProfileArtifacts:
     """Profile training steps and export trace and memory artifacts."""
     return collect_profile(
@@ -59,7 +59,7 @@ def collect_profile(
     profiled_steps: int,
     trace_name: str,
     capture_memory: bool,
-    memory_timeline_name: str = "gpt_memory_timeline.json",
+    memory_timeline_name: str = "memory_timeline.json",
 ) -> ProfileArtifacts:
     """Capture CPU/device activities, optionally including memory timelines."""
     if profiled_steps <= 0:

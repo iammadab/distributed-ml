@@ -63,6 +63,8 @@ class DDPProfilingTest(unittest.TestCase):
             self.assertEqual(calls, 3)
             self.assertTrue(result.trace_path.exists())
             self.assertTrue(result.memory_timeline_path.exists())
+            self.assertEqual(result.trace_path.name, "memory.json")
+            self.assertEqual(result.memory_timeline_path.name, "memory_timeline.json")
 
     def test_profiled_steps_must_be_positive(self):
         with self.assertRaisesRegex(ValueError, "profiled_steps must be positive"):

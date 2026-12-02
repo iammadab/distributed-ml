@@ -44,8 +44,8 @@ def report_profile(output_dir: Path) -> None:
             regions_ms=timing_data["regions_ms"],
         )
 
-    memory_path = output_dir / "gpt_memory.json"
-    timeline_path = output_dir / "gpt_memory_timeline.json"
+    memory_path = output_dir / "memory.json"
+    timeline_path = output_dir / "memory_timeline.json"
     if not memory_path.exists() or not timeline_path.exists():
         if timing is not None:
             _print_timing(timing)
