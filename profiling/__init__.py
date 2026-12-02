@@ -2,7 +2,7 @@ from .collect import ProfileArtifacts
 from .memory_data import MemoryPeak, MemoryPoint, MemoryProfile, Phase, load_memory_profile
 from .server import serve_visualizer
 from .visualizer import write_memory_visualizer
-from .session import ProfileResult, Profiler, report_profile
+from .session import ProfileMode, ProfileResult, Profiler, report_profile
 
 __all__ = [
     "MemoryPoint",
@@ -14,6 +14,7 @@ __all__ = [
     "serve_visualizer",
     "write_memory_visualizer",
     "ProfileResult",
+    "ProfileMode",
     "Profiler",
     "report_profile",
 ]

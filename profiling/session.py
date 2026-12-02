@@ -1,5 +1,6 @@
 from contextlib import ExitStack, nullcontext
 from dataclasses import dataclass
+from enum import Enum
 import json
 from pathlib import Path
 from typing import Callable
@@ -7,17 +8,28 @@ import os
 
 import torch
 
-from .collect import ProfileArtifacts, collect_memory_profile
+from .collect import (
+    ProfileArtifacts,
+    collect_communication_profile,
+    collect_memory_profile,
+)
 from .memory_data import load_memory_profile
 from .server import serve_visualizer
 from .timing import StepTiming, Timer, benchmark_training_step, timed_region, write_timing
 from .visualizer import write_memory_visualizer
 
 
+class ProfileMode(str, Enum):
+    MEMORY = "memory"
+    TIMING = "timing"
+    COMMUNICATION = "communication"
+
+
 @dataclass(frozen=True)
 class ProfileResult:
     memory: ProfileArtifacts | None = None
     timing: StepTiming | None = None
+    communication: ProfileArtifacts | None = None
     step_result: object | None = None
 
 
@@ -65,6 +77,8 @@ class Profiler:
         metadata: dict[str, object] | None = None,
         capture_memory: bool = False,
         benchmark_enabled: bool = False,
+        capture_communication: bool = False,
+        modes: set[ProfileMode] | None = None,
         profiled_steps: int = 1,
     ) -> None:
         self.output_dir = output_dir
@@ -73,8 +87,18 @@ class Profiler:
         self._timer: Timer | None = None
         self._record_regions = False
         self._metadata = metadata or {}
-        self.capture_memory = capture_memory
-        self.benchmark_enabled = benchmark_enabled
+        self.modes = frozenset(modes) if modes is not None else frozenset(
+            mode
+            for mode, enabled in (
+                (ProfileMode.MEMORY, capture_memory),
+                (ProfileMode.TIMING, benchmark_enabled),
+                (ProfileMode.COMMUNICATION, capture_communication),
+            )
+            if enabled
+        )
+        self.capture_memory = ProfileMode.MEMORY in self.modes
+        self.benchmark_enabled = ProfileMode.TIMING in self.modes
+        self.capture_communication = ProfileMode.COMMUNICATION in self.modes
         if profiled_steps <= 0:
             raise ValueError("profiled_steps must be positive")
         self.profiled_steps = profiled_steps
@@ -82,11 +106,22 @@ class Profiler:
 
     @classmethod
     def from_environment(cls, *args, **kwargs):
+        requested_modes = os.getenv("PROFILE_MODES")
+        if requested_modes is not None:
+            kwargs["modes"] = {
+                ProfileMode(mode.strip().lower())
+                for mode in requested_modes.split(",")
+                if mode.strip()
+            }
+        profiled_steps = int(os.getenv("PROFILE_STEPS", "1"))
         return cls(
             *args,
-            capture_memory=os.getenv("PROFILE_MEMORY") == "1",
-            benchmark_enabled=os.getenv("BENCHMARK") == "1",
-            profiled_steps=int(os.getenv("PROFILE_STEPS", "1")),
+            capture_memory=kwargs.pop("capture_memory", os.getenv("PROFILE_MEMORY") == "1"),
+            benchmark_enabled=kwargs.pop("benchmark_enabled", os.getenv("BENCHMARK") == "1"),
+            capture_communication=kwargs.pop(
+                "capture_communication", os.getenv("PROFILE_COMMUNICATION") == "1"
+            ),
+            profiled_steps=kwargs.pop("profiled_steps", profiled_steps),
             **kwargs,
         )
 
@@ -113,6 +148,21 @@ class Profiler:
             self._record_regions = False
             self._synchronize_processes()
 
+    def profile_communication(self, step_fn: Callable[[], object]) -> ProfileArtifacts:
+        """Capture collective operations and CPU/device activity for this rank."""
+        self._synchronize_processes()
+        self._record_regions = True
+        try:
+            return collect_communication_profile(
+                step_fn=step_fn,
+                output_dir=self.output_dir,
+                device=self.device,
+                profiled_steps=self.profiled_steps,
+            )
+        finally:
+            self._record_regions = False
+            self._synchronize_processes()
+
     def run(
         self,
         step_factory: Callable[[], Callable[[], object]],
@@ -120,7 +170,7 @@ class Profiler:
         measured_steps: int = 3,
     ) -> ProfileResult:
         """Run enabled captures, rebuilding the step for each capture."""
-        if not self.capture_memory and not self.benchmark_enabled:
+        if not self.capture_memory and not self.benchmark_enabled and not self.capture_communication:
             result = ProfileResult(step_result=step_factory()())
             self._last_result = result
             return result
@@ -143,6 +193,11 @@ class Profiler:
             if self.capture_memory
             else None
         )
+        communication = (
+            self.profile_communication(observed_step_factory())
+            if self.capture_communication
+            else None
+        )
         timing = None
         if self.benchmark_enabled:
             timing = self.benchmark(
@@ -153,6 +208,7 @@ class Profiler:
         result = ProfileResult(
             memory=memory,
             timing=timing,
+            communication=communication,
             step_result=observed_results[-1] if observed_results else None,
         )
         self._last_result = result

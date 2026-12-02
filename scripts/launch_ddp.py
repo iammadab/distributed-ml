@@ -57,6 +57,8 @@ def training_variables() -> dict[str, str]:
             "SEQ_LEN",
             "ACTIVATION_RECOMPUTATION",
             "PROFILE_MEMORY",
+            "PROFILE_COMMUNICATION",
+            "PROFILE_MODES",
             "PROFILE_STEPS",
             "BENCHMARK",
             "WARMUP_STEPS",
