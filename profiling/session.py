@@ -65,6 +65,7 @@ class Profiler:
         metadata: dict[str, object] | None = None,
         capture_memory: bool = False,
         benchmark_enabled: bool = False,
+        profiled_steps: int = 1,
     ) -> None:
         self.output_dir = output_dir
         self.device = device
@@ -74,6 +75,9 @@ class Profiler:
         self._metadata = metadata or {}
         self.capture_memory = capture_memory
         self.benchmark_enabled = benchmark_enabled
+        if profiled_steps <= 0:
+            raise ValueError("profiled_steps must be positive")
+        self.profiled_steps = profiled_steps
         self._last_result: ProfileResult | None = None
 
     @classmethod
@@ -82,6 +86,7 @@ class Profiler:
             *args,
             capture_memory=os.getenv("PROFILE_MEMORY") == "1",
             benchmark_enabled=os.getenv("BENCHMARK") == "1",
+            profiled_steps=int(os.getenv("PROFILE_STEPS", "1")),
             **kwargs,
         )
 
@@ -102,6 +107,7 @@ class Profiler:
                 step_fn=step_fn,
                 output_dir=self.output_dir,
                 device=self.device,
+                profiled_steps=self.profiled_steps,
             )
         finally:
             self._record_regions = False
